@@ -64,7 +64,12 @@ function upcomingSlotsRange() {
   from.setHours(0, 0, 0, 0);
 
   const to = new Date(from);
-  to.setDate(to.getDate() + 14);
+  // Use the same one-calendar-month window for cafeteria and workshops.
+  // Clamp to the last day when the following month is shorter.
+  to.setDate(1);
+  to.setMonth(to.getMonth() + 1);
+  const lastDay = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
+  to.setDate(Math.min(from.getDate(), lastDay));
   to.setHours(23, 59, 59, 999);
   return { from, to };
 }
