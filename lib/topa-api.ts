@@ -2,7 +2,15 @@ const configuredApiUrl =
   process.env.NEXT_PUBLIC_TOPA_API_URL ??
   "https://topa.suturesistemas.com/api/public/topa";
 
-export const TOPA_API_URL = configuredApiUrl.replace(/\/$/, "");
+const usesVercelTemporaryDomain =
+  typeof window !== "undefined" && window.location.hostname.endsWith(".vercel.app");
+
+// The public API only accepts its approved origins. On the temporary Vercel
+// address, route requests through the same-origin Vercel rewrite instead, so
+// that availability and booking requests still reach the same TOPA API.
+export const TOPA_API_URL = usesVercelTemporaryDomain
+  ? "/api/topa"
+  : configuredApiUrl.replace(/\/$/, "");
 
 export type ActivityType = "CAFETERIA" | "WORKSHOP" | "EVENT";
 
