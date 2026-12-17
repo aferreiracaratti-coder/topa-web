@@ -12,9 +12,9 @@ export default function TalleresPage() {
       <section className="section booking-section first-action-section" id="reservar">
         <div className="container">
           <div className="section-heading">
-            <p className="section-kicker">Agenda semanal</p>
+            <p className="section-kicker">Calendario de talleres</p>
             <h1>Reservá un taller.</h1>
-            <p>Elegí una propuesta disponible para continuar.</p>
+            <p>Elegí un día marcado en el calendario para ver sus talleres y horarios.</p>
           </div>
           <BookingPlanner initialActivity="WORKSHOP" />
         </div>

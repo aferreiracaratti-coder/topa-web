@@ -370,3 +370,22 @@ p { color:var(--muted); }
 @media (max-width:960px) { .topa-video-hero { min-height:680px; } .topa-video-hero-content { padding:78px 0; } .family-story-grid { grid-template-columns:1fr; gap:38px; } .family-story-photo { min-height:500px; width:min(100%,580px); } }
 @media (max-width:640px) { .topa-video-hero { min-height:650px; align-items:end; } .topa-video-hero-media video { object-position:center; } .topa-video-hero-content { padding:72px 0 60px; } .topa-video-hero-logo-wrap { width:146px; margin-bottom:24px; padding:17px; } .topa-video-hero h1 { font-size:clamp(2.8rem,12.6vw,4rem); } .topa-video-hero p { font-size:1.03rem; } .topa-video-hero .button-row { margin:27px 0 0; } .topa-video-hero .button { width:100%; } .family-story-photo { min-height:420px; } .family-story-copy p { font-size:1.1rem; } }
 @media (prefers-reduced-motion:reduce) { .topa-video-hero-media video { display:none; } .topa-video-hero-media { background:url('/assets/topa/nina-juego-principal.jpeg') center 34%/cover; } }
+
+.workshop-calendar { max-width: 30rem; margin: 1rem 0; }
+.workshop-month { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.workshop-month strong { text-transform: capitalize; }
+.workshop-month button, .workshop-days button { min-height: 44px; border: 0; border-radius: 12px; color: var(--ink); cursor: pointer; }
+.workshop-month button { width: 44px; background: var(--cream); font-size: 1.5rem; }
+.workshop-month button:disabled { opacity: .35; cursor: default; }
+.workshop-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-block: .5rem; text-align: center; }
+.workshop-days .weekday { font-size: .85rem; color: var(--muted); }
+.workshop-days button { position: relative; padding: 0; background: var(--blue); font-weight: 750; }
+.workshop-days button:enabled::after, .workshop-legend::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 100%; background: currentColor; }
+.workshop-days button:enabled::after { position: absolute; bottom: 4px; left: calc(50% - 2.5px); }
+.workshop-days button:disabled { color: var(--muted); background: transparent; font-weight: 400; cursor: default; }
+.workshop-days button[aria-pressed="true"] { background: var(--ink); color: white; }
+.workshop-legend { margin-bottom: 0; font-size: .9rem; }
+.workshop-legend::before { margin-right: .5rem; vertical-align: middle; }
+.workshop-selection { margin: .5rem 0 0; padding: 0; list-style: none; }
+.workshop-selection li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.workshop-selection button { border: 0; background: transparent; text-decoration: underline; min-height: 44px; color: var(--ink); cursor: pointer; }

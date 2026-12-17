@@ -11,6 +11,13 @@ import {
   TopaApiError,
 } from "../../lib/topa-api";
 
+import { WorkshopCalendar } from "./workshop-calendar";
+
+const timeZone = "America/Montevideo";
+const uruguayDay = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone,
+});
+
 type PublicBookingActivity = Exclude<ActivityType, "EVENT">;
 
 const activities: { value: PublicBookingActivity; label: string }[] = [
@@ -42,6 +49,7 @@ function formatTime(value: Date) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone,
   }).formatToParts(value);
   const hour = parts.find((part) => part.type === "hour")?.value ?? "";
   const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
@@ -52,6 +60,7 @@ function formatSlot(slot: AvailabilitySlot) {
   const start = new Date(slot.startsAt);
   const end = new Date(slot.endsAt);
   const date = new Intl.DateTimeFormat("es-UY", {
+    timeZone,
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -60,26 +69,14 @@ function formatSlot(slot: AvailabilitySlot) {
 }
 
 function upcomingSlotsRange() {
-  const from = new Date();
-  from.setHours(0, 0, 0, 0);
-
-  const to = new Date(from);
-  // Use the same one-calendar-month window for cafeteria and workshops.
-  // Clamp to the last day when the following month is shorter.
-  to.setDate(1);
-  to.setMonth(to.getMonth() + 1);
-  const lastDay = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
-  to.setDate(Math.min(from.getDate(), lastDay));
-  to.setHours(23, 59, 59, 999);
-  return { from, to };
-}
-
-function isOnSameDay(left: Date, right: Date) {
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
+  const today = uruguayDay.format(new Date());
+  const [year, month, day] = today.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const lastDate = new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+  return {
+    from: new Date(today + "T00:00:00-03:00"),
+    to: new Date(lastDate + "T23:59:59.999-03:00"),
+  };
 }
 
 function getCafeteriaAddOns(
@@ -95,7 +92,7 @@ function getCafeteriaAddOns(
         const cafeteriaStart = new Date(cafeteriaSlot.startsAt);
         return (
           cafeteriaSlot.status !== "FULL" &&
-          isOnSameDay(workshopEnd, cafeteriaStart) &&
+          uruguayDay.format(workshopEnd) === uruguayDay.format(cafeteriaStart) &&
           cafeteriaStart.getTime() >= workshopEnd.getTime()
         );
       })
@@ -173,6 +170,8 @@ export function BookingPlanner({
   const [activity, setActivity] = useState<PublicBookingActivity>(initialActivity);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [selectedSlotIds, setSelectedSlotIds] = useState<string[]>([]);
+  const [workshopDay, setWorkshopDay] = useState("");
+  const [windowRange, setWindowRange] = useState(upcomingSlotsRange);
   const [cafeteriaSlots, setCafeteriaSlots] = useState<AvailabilitySlot[]>([]);
   const [selectedCafeteriaSlotIds, setSelectedCafeteriaSlotIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -206,11 +205,15 @@ export function BookingPlanner({
     const controller = new AbortController();
 
     async function loadSlots() {
-      const { from, to } = upcomingSlotsRange();
+      const { from, to } = windowRange;
 
       try {
         const availability = await getAvailability(activity, from, to, controller.signal);
-        setSlots(availability);
+        setSlots(activity === "WORKSHOP"
+          ? availability.filter(slot => slot.activityType === "WORKSHOP" && slot.status === "PUBLISHED"
+            && slot.availableChildren !== 0 && slot.availableCapacityUnits !== 0
+            && Date.parse(slot.startsAt) >= Date.now())
+          : availability);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setSlots([]);
@@ -226,7 +229,7 @@ export function BookingPlanner({
 
     void loadSlots();
     return () => controller.abort();
-  }, [activity, availabilityRefresh]);
+  }, [activity, availabilityRefresh, windowRange]);
 
   useEffect(() => {
     if (!isWorkshop) return;
@@ -234,7 +237,7 @@ export function BookingPlanner({
     const controller = new AbortController();
 
     async function loadCafeteriaSlots() {
-      const { from, to } = upcomingSlotsRange();
+      const { from, to } = windowRange;
 
       try {
         const availability = await getAvailability("CAFETERIA", from, to, controller.signal);
@@ -253,7 +256,7 @@ export function BookingPlanner({
 
     void loadCafeteriaSlots();
     return () => controller.abort();
-  }, [isWorkshop, availabilityRefresh]);
+  }, [isWorkshop, availabilityRefresh, windowRange]);
 
   function updateForm(field: keyof BookingForm, value: string | boolean) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -394,6 +397,9 @@ export function BookingPlanner({
   function selectActivity(nextActivity: PublicBookingActivity) {
     if (nextActivity === activity) return;
     setActivity(nextActivity);
+    setWindowRange(upcomingSlotsRange());
+    setWorkshopDay("");
+    setSlots([]);
     setSelectedSlotIds([]);
     setSelectedCafeteriaSlotIds([]);
     idempotencyKeysBySlot.current = {};
@@ -414,6 +420,14 @@ export function BookingPlanner({
     setAvailabilityError("");
     setAvailabilityRefresh((current) => current + 1);
   }
+
+  const workshopDays = useMemo(
+    () => new Set(slots.map(slot => uruguayDay.format(new Date(slot.startsAt)))),
+    [slots],
+  );
+  const visibleSlots = isWorkshop
+    ? slots.filter(slot => uruguayDay.format(new Date(slot.startsAt)) === workshopDay)
+    : slots;
 
   return (
     <div className="public-booking">
@@ -451,10 +465,19 @@ export function BookingPlanner({
               </button>
             </div>
           ) : null}
+          {isWorkshop && !isLoading && !availabilityError ? (
+            <WorkshopCalendar
+              availableDays={workshopDays}
+              firstMonth={uruguayDay.format(windowRange.from).slice(0, 7)}
+              lastMonth={uruguayDay.format(windowRange.to).slice(0, 7)}
+              selectedDay={workshopDay}
+              onSelect={setWorkshopDay}
+            />
+          ) : null}
           {!isLoading && !availabilityError && slots.length === 0 ? (
             isWorkshop ? (
               <p className="booking-status">
-                Todavía no hay turnos publicados para esta experiencia. Probá más tarde o escribinos por WhatsApp.
+                No hay turnos de taller disponibles para reservar en este período.
               </p>
             ) : (
               <div className="booking-status cafeteria-empty-message">
@@ -467,7 +490,7 @@ export function BookingPlanner({
             )
           ) : null}
           <div className="slot-list" aria-live="polite">
-            {slots.map((slot) => {
+            {visibleSlots.map((slot) => {
               const isFull = slot.status === "FULL";
               const selected = selectedSlotIds.includes(String(slot.id));
               return (
@@ -492,6 +515,16 @@ export function BookingPlanner({
                 ? "Todavía no seleccionaste talleres."
                 : `${selectedSlotIds.length} ${selectedSlotIds.length === 1 ? "taller seleccionado" : "talleres seleccionados"}.`}
             </p>
+          ) : null}
+          {isWorkshop && selectedWorkshopSlots.length > 0 ? (
+            <ul className="workshop-selection" aria-label="Talleres seleccionados">
+              {selectedWorkshopSlots.map(slot => (
+                <li key={slot.id}>
+                  <span>{formatSlot(slot)}{slot.publicNotes ? " · " + slot.publicNotes : ""}</span>
+                  <button type="button" aria-label={"Quitar " + (slot.publicNotes || "taller") + ", " + formatSlot(slot)} onClick={() => toggleSlot(String(slot.id))}>Quitar</button>
+                </li>
+              ))}
+            </ul>
           ) : null}
           {fieldErrors.availabilitySlotId ? (
             <p className="field-error">{fieldErrors.availabilitySlotId}</p>
